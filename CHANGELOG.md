@@ -6,6 +6,11 @@ All notable changes to [@bpmn-io/variable-resolver](https://github.com/bpmn-io/v
 
 ___Note:__ Yet to be released changes appear here._
 
+## 3.4.0
+
+* `FEAT`: analyze all FEEL-enabled zeebe properties ([#134](https://github.com/bpmn-io/variable-resolver/pull/134))
+* `FEAT`: analyze extension elements on the process ([#134](https://github.com/bpmn-io/variable-resolver/pull/134))
+
 ## 3.3.1
 
 * `FIX`: do not report property names after an index access as consumed variables
