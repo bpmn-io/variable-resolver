@@ -36,6 +36,7 @@ import usedVariablesXML from 'test/fixtures/zeebe/used-variables.bpmn';
 import usedVariablesScopesXML from 'test/fixtures/zeebe/used-variables.scopes.bpmn';
 import readWriteXML from 'test/fixtures/zeebe/read-write.bpmn';
 import readWriteHierarchicalXML from 'test/fixtures/zeebe/read-write.hierarchical.bpmn';
+import usedVariablesSharedExpressionsXML from 'test/fixtures/zeebe/used-variables.shared-expressions.bpmn';
 import filteringXML from 'test/fixtures/zeebe/filtering.bpmn';
 
 import VariableProvider from 'lib/VariableProvider';
@@ -3258,6 +3259,104 @@ describe('ZeebeVariableResolver', function() {
   });
 
 
+  describe('used variables - shared expressions', function() {
+
+    beforeEach(bootstrapModeler(usedVariablesSharedExpressionsXML, {
+      additionalModules: [
+        ZeebeVariableResolverModule
+      ],
+      moddleExtensions: {
+        zeebe: ZeebeModdle
+      }
+    }));
+
+
+    it('should not share entries between consumers', inject(async function(variableResolver) {
+
+      // when
+      const variables = await variableResolver.getVariables();
+
+      // then
+      expect(getConsumedEntries(variables.Process_1, 'order')).to.eql([
+        { usedBy: 'Task_1', entries: [ 'customer.id', 'customer.name' ] },
+        { usedBy: 'Task_2', entries: [ 'customer.id' ] },
+        { usedBy: 'Task_3', entries: [ 'customer.id' ] },
+        { usedBy: 'Flow_2', entries: [ 'customer.id', 'customer.name' ] }
+      ]);
+    }));
+
+
+    it('should not share entries across computations', inject(async function(eventBus, variableResolver) {
+
+      // given
+      await variableResolver.getVariables();
+
+      // when
+      eventBus.fire('commandStack.changed');
+
+      const variables = await variableResolver.getVariables();
+
+      // then
+      expect(getConsumedEntries(variables.Process_1, 'order')).to.eql([
+        { usedBy: 'Task_1', entries: [ 'customer.id', 'customer.name' ] },
+        { usedBy: 'Task_2', entries: [ 'customer.id' ] },
+        { usedBy: 'Task_3', entries: [ 'customer.id' ] },
+        { usedBy: 'Flow_2', entries: [ 'customer.id', 'customer.name' ] }
+      ]);
+    }));
+
+
+    it('should update entries after mapping removal', inject(async function(elementRegistry, modeling, variableResolver) {
+
+      // given
+      await variableResolver.getVariables();
+
+      const task = elementRegistry.get('Task_1');
+      const ioMapping = getInputOutput(getBusinessObject(task));
+
+      // when
+      modeling.updateModdleProperties(task, ioMapping, {
+        inputParameters: ioMapping.get('inputParameters').slice(0, 1)
+      });
+
+      const variables = await variableResolver.getVariables();
+
+      // then
+      expect(getConsumedEntries(variables.Process_1, 'order')).to.eql([
+        { usedBy: 'Task_1', entries: [ 'customer.id' ] },
+        { usedBy: 'Task_2', entries: [ 'customer.id' ] },
+        { usedBy: 'Task_3', entries: [ 'customer.id' ] },
+        { usedBy: 'Flow_2', entries: [ 'customer.id', 'customer.name' ] }
+      ]);
+    }));
+
+
+    it('should drop cached details on import', inject(async function(bpmnjs, variableResolver) {
+
+      // given
+      await variableResolver.getVariables();
+
+      const clearSpy = sinon.spy(variableResolver._expressionDetailsCache, 'clear');
+
+      // when
+      await bpmnjs.importXML(usedVariablesSharedExpressionsXML);
+
+      const variables = await variableResolver.getVariables();
+
+      // then
+      expect(clearSpy).to.have.been.called;
+
+      expect(getConsumedEntries(variables.Process_1, 'order')).to.eql([
+        { usedBy: 'Task_1', entries: [ 'customer.id', 'customer.name' ] },
+        { usedBy: 'Task_2', entries: [ 'customer.id' ] },
+        { usedBy: 'Task_3', entries: [ 'customer.id' ] },
+        { usedBy: 'Flow_2', entries: [ 'customer.id', 'customer.name' ] }
+      ]);
+    }));
+
+  });
+
+
   describe('filtering', function() {
 
     beforeEach(bootstrapModeler(filteringXML, {
@@ -3425,3 +3524,25 @@ const createProvider = function({ variables, variableResolver, origin, delay = 0
     }
   }(variableResolver);
 };
+
+
+// helpers //////////
+
+/**
+ * Return the entry paths of consumed variables with the given name,
+ * by the first element using them.
+ */
+function getConsumedEntries(variables, name) {
+  return variables.filter(v => v.name === name).map(({ usedBy, entries }) => ({
+    usedBy: usedBy[0].id,
+    entries: getEntryPaths(entries)
+  }));
+}
+
+function getEntryPaths(entries = [], prefix = '') {
+  return entries.flatMap(({ name, entries }) => {
+    return entries && entries.length
+      ? getEntryPaths(entries, `${ prefix }${ name }.`)
+      : [ `${ prefix }${ name }` ];
+  });
+}
