@@ -9,6 +9,8 @@ ___Note:__ Yet to be released changes appear here._
 * `FEAT`: compute variables once the browser rendered the latest change ([camunda/camunda-modeler#5219](https://github.com/camunda/camunda-modeler/issues/5219))
   * Variables are computed in a task after the next animation frame. Tests using fake timers need to advance them before awaiting variables, e.g. `await clock.runAllAsync()`
 * `CHORE`: deprecate `parsedVariables` in favor of `getVariables` and `invalidateCache`
+* `FEAT`: resolve Camunda 8 variables in slices, yielding to the main thread in between ([camunda/camunda-modeler#5219](https://github.com/camunda/camunda-modeler/issues/5219))
+* `FEAT`: allow subclasses to override `computeVariables`
 
 ## 3.4.0
 

@@ -11,6 +11,7 @@ import { bootstrapModeler, clearBpmnJS, inject } from 'test/TestHelper';
 import { ZeebeVariableResolverModule } from 'lib/';
 
 import simpleXML from 'test/fixtures/zeebe/simple.bpmn';
+import feel100XML from 'test/fixtures/zeebe/mappings/feel-100.bpmn';
 import emptyXML from 'test/fixtures/zeebe/empty.bpmn';
 import complexXML from 'test/fixtures/zeebe/complex.bpmn';
 import errorsXML from 'test/fixtures/zeebe/errors.bpmn';
@@ -396,6 +397,46 @@ describe('ZeebeVariableResolver', function() {
 
         expect(providerSpy).to.have.been.calledOnce;
         expect(parseSpy).to.have.been.calledTwice;
+      }
+    ));
+
+  });
+
+
+  describe('sliced resolution', function() {
+
+    beforeEach(
+      bootstrapModeler(feel100XML, {
+        additionalModules: [
+          ZeebeVariableResolverModule
+        ],
+        moddleExtensions: {
+          zeebe: ZeebeModdle
+        }
+      })
+    );
+
+    it('should not block the main thread', inject(
+      async function(variableResolver) {
+
+        // given
+        const calls = [];
+
+        variableResolver.registerProvider({
+          getVariables(element) {
+            if (element.id === 'Process_feel_100') {
+              setTimeout(() => calls.push('task'), 0);
+            }
+          }
+        });
+
+        // when
+        await variableResolver.getVariables();
+
+        calls.push('resolved');
+
+        // then
+        expect(calls).to.eql([ 'task', 'resolved' ]);
       }
     ));
 
