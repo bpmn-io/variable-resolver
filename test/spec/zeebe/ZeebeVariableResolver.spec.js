@@ -11,6 +11,7 @@ import { bootstrapModeler, clearBpmnJS, inject } from 'test/TestHelper';
 import { ZeebeVariableResolverModule } from 'lib/';
 
 import simpleXML from 'test/fixtures/zeebe/simple.bpmn';
+import feel100XML from 'test/fixtures/zeebe/mappings/feel-100.bpmn';
 import emptyXML from 'test/fixtures/zeebe/empty.bpmn';
 import complexXML from 'test/fixtures/zeebe/complex.bpmn';
 import errorsXML from 'test/fixtures/zeebe/errors.bpmn';
@@ -369,6 +370,72 @@ describe('ZeebeVariableResolver', function() {
   });
 
 
+  describe('sliced resolution', function() {
+
+    beforeEach(
+      bootstrapModeler(feel100XML, {
+        additionalModules: [
+          ZeebeVariableResolverModule
+        ],
+        moddleExtensions: {
+          zeebe: ZeebeModdle
+        }
+      })
+    );
+
+    it('should not block the main thread', inject(
+      async function(variableResolver) {
+
+        // given
+        const calls = [];
+
+        variableResolver.registerProvider({
+          getVariables(element) {
+            if (element.id === 'Process_feel_100') {
+              setTimeout(() => calls.push('task'), 0);
+            }
+          }
+        });
+
+        // when
+        await variableResolver.getVariables();
+
+        calls.push('resolved');
+
+        // then
+        expect(calls).to.eql([ 'task', 'resolved' ]);
+      }
+    ));
+
+
+    it('should stop once destroyed', inject(
+      async function(variableResolver, eventBus) {
+
+        // given
+        const parseSpy = sinon.spy();
+
+        eventBus.on('variableResolver.parseVariables', parseSpy);
+
+        variableResolver.registerProvider({
+          getVariables(element) {
+            if (element.id === 'Process_feel_100') {
+              setTimeout(() => clearBpmnJS(), 0);
+            }
+          }
+        });
+
+        // when
+        const variables = await variableResolver.getVariables();
+
+        // then
+        expect(variables).to.eql({});
+        expect(parseSpy).not.to.have.been.called;
+      }
+    ));
+
+  });
+
+
   describe('deferred computation', function() {
 
     beforeEach(
@@ -569,6 +636,81 @@ describe('ZeebeVariableResolver', function() {
         expect(variables.Process_1).to.variableEqual([
           { name: 'latest', scope: 'Process_1' }
         ]);
+      }
+    ));
+
+
+    it('should not parse if destroyed while provider is pending', inject(
+      async function(variableResolver, eventBus) {
+
+        // given
+        let started, resolveProvider;
+
+        const providerStarted = new Promise(resolve => {
+          started = resolve;
+        });
+
+        provider.getVariables = element => {
+          if (!is(element, 'bpmn:Process')) {
+            return;
+          }
+
+          started();
+
+          return new Promise(resolve => {
+            resolveProvider = resolve;
+          });
+        };
+
+        const promise = variableResolver.getVariables();
+
+        await providerStarted;
+
+        // when
+        clearBpmnJS();
+
+        resolveProvider([ { name: 'foo' } ]);
+
+        // then
+        expect(await promise).to.eql({});
+        expect(parseSpy).not.to.have.been.called;
+      }
+    ));
+
+
+    it('should not reject if destroyed while provider is pending', inject(
+      async function(variableResolver, eventBus) {
+
+        // given
+        let started, rejectProvider;
+
+        const providerStarted = new Promise(resolve => {
+          started = resolve;
+        });
+
+        provider.getVariables = element => {
+          if (!is(element, 'bpmn:Process')) {
+            return;
+          }
+
+          started();
+
+          return new Promise((resolve, reject) => {
+            rejectProvider = reject;
+          });
+        };
+
+        const promise = variableResolver.getVariables();
+
+        await providerStarted;
+
+        // when
+        clearBpmnJS();
+
+        rejectProvider(new Error('failed'));
+
+        // then
+        expect(await promise).to.eql({});
       }
     ));
 
