@@ -588,6 +588,56 @@ describe('ZeebeVariableResolver', function() {
     ));
 
 
+    it('should compute once for changes while computing', inject(
+      async function(variableResolver, eventBus) {
+
+        // given
+        let started, release;
+
+        const computationStarted = new Promise(resolve => {
+          started = resolve;
+        });
+
+        const computationReleased = new Promise(resolve => {
+          release = resolve;
+        });
+
+        provider.getVariables = element => {
+          if (!is(element, 'bpmn:Process')) {
+            return;
+          }
+
+          started();
+
+          return computationReleased;
+        };
+
+        const promise = variableResolver.getVariables();
+
+        await computationStarted;
+
+        // when
+        const promises = [];
+
+        for (let i = 0; i < 5; i++) {
+          eventBus.fire('commandStack.changed');
+
+          promises.push(variableResolver.getVariables());
+
+          await delay(20);
+        }
+
+        release();
+
+        await Promise.all([ promise, ...promises ]);
+
+        // then
+        expect(variableResolver._generateRawVariables).to.have.been.calledTwice;
+        expect(parseSpy).to.have.been.calledTwice;
+      }
+    ));
+
+
     it('should compute anew if changed while computing', inject(
       async function(variableResolver, eventBus, elementRegistry) {
 
