@@ -6,9 +6,10 @@ All notable changes to [@bpmn-io/variable-resolver](https://github.com/bpmn-io/v
 
 ___Note:__ Yet to be released changes appear here._
 
-* `FEAT`: compute variables once the browser rendered the latest change ([camunda/camunda-modeler#5219](https://github.com/camunda/camunda-modeler/issues/5219))
-  * Variables are computed in a task after the next animation frame. Tests using fake timers need to advance them before awaiting variables, e.g. `await clock.runAllAsync()`
-* `FEAT`: resolve Camunda 8 variables in slices, yielding to the main thread in between ([camunda/camunda-modeler#5219](https://github.com/camunda/camunda-modeler/issues/5219))
+## 3.5.0
+
+* `FEAT`: compute variables once the browser rendered the latest change ([#139](https://github.com/bpmn-io/variable-resolver/pull/139))
+* `FEAT`: resolve Camunda 8 variables in slices, yielding to the main thread in between ([#139](https://github.com/bpmn-io/variable-resolver/pull/139))
 
 ## 3.4.0
 
