@@ -6,6 +6,10 @@ All notable changes to [@bpmn-io/variable-resolver](https://github.com/bpmn-io/v
 
 ___Note:__ Yet to be released changes appear here._
 
+## 3.5.1
+
+* `FIX`: do not compute variables concurrently ([#141](https://github.com/bpmn-io/variable-resolver/pull/141))
+
 ## 3.5.0
 
 * `FEAT`: compute variables once the browser rendered the latest change ([#139](https://github.com/bpmn-io/variable-resolver/pull/139))
