@@ -195,6 +195,8 @@ describe('CachedValue', function() {
 
       generator.resolve(0, 'outdated');
 
+      await tick();
+
       scheduler.run();
 
       generator.resolve(1, 'latest');
@@ -202,6 +204,155 @@ describe('CachedValue', function() {
       // then
       expect(await promise).to.eql('outdated');
       expect(await nextPromise).to.eql('latest');
+    });
+
+
+    it('should not start while computing', async function() {
+
+      // given
+      const generator = createGenerator();
+      const cachedValue = new CachedValue(generator, { defer: scheduler.defer });
+
+      cachedValue.get();
+
+      scheduler.run();
+
+      // when
+      cachedValue.invalidate();
+      cachedValue.get();
+
+      await tick();
+
+      // then
+      expect(generator).to.have.been.calledOnce;
+      expect(scheduler.pending()).to.eql(0);
+    });
+
+
+    it('should start once computation settled', async function() {
+
+      // given
+      const generator = createGenerator();
+      const cachedValue = new CachedValue(generator, { defer: scheduler.defer });
+
+      cachedValue.get();
+
+      scheduler.run();
+
+      cachedValue.invalidate();
+      cachedValue.get();
+
+      // when
+      generator.resolve(0, 'outdated');
+
+      await tick();
+
+      // then
+      expect(scheduler.pending()).to.eql(1);
+    });
+
+
+    it('should start once computation failed', async function() {
+
+      // given
+      let fail = true;
+
+      const generator = sinon.spy(async () => {
+        if (fail) {
+          fail = false;
+
+          await tick();
+
+          throw new Error('failed');
+        }
+
+        return 'foo';
+      });
+
+      const cachedValue = new CachedValue(generator, { defer: scheduler.defer });
+
+      const promise = cachedValue.get().catch(error => error);
+
+      scheduler.run();
+
+      cachedValue.invalidate();
+
+      const nextPromise = cachedValue.get();
+
+      // when
+      await promise;
+      await tick();
+
+      scheduler.run();
+
+      // then
+      expect(await nextPromise).to.eql('foo');
+      expect(generator).to.have.been.calledTwice;
+    });
+
+
+    it('should coalesce invalidations while computing', async function() {
+
+      // given
+      const generator = createGenerator();
+      const cachedValue = new CachedValue(generator, { defer: scheduler.defer });
+
+      cachedValue.get();
+
+      scheduler.run();
+
+      const promises = [];
+
+      for (let i = 0; i < 10; i++) {
+        cachedValue.invalidate();
+        promises.push(cachedValue.get());
+
+        scheduler.run();
+      }
+
+      // when
+      generator.resolve(0, 'outdated');
+
+      await tick();
+
+      scheduler.run();
+
+      generator.resolve(1, 'latest');
+
+      // then
+      expect(await Promise.all(promises)).to.eql(new Array(10).fill('latest'));
+      expect(generator).to.have.been.calledTwice;
+    });
+
+
+    it('should not start if requested while starting', async function() {
+
+      // given
+      let cachedValue;
+
+      const generator = sinon.spy(() => {
+
+        // request a computation before this one returned
+        if (generator.calledOnce) {
+          cachedValue.invalidate();
+          cachedValue.get();
+        }
+
+        return new Promise(() => {});
+      });
+
+      cachedValue = new CachedValue(generator, { defer: scheduler.defer });
+
+      cachedValue.get();
+
+      // when
+      scheduler.run();
+
+      await tick();
+
+      // then
+      expect(generator).to.have.been.calledOnce;
+      expect(scheduler.pending()).to.eql(0);
     });
 
 
@@ -307,6 +458,34 @@ describe('CachedValue', function() {
         // then
         expect(await promise).to.eql('disposed');
         expect(generator).not.to.have.been.called;
+      });
+
+
+      it('should resolve computation waiting for running one with given value', async function() {
+
+        // given
+        const generator = createGenerator();
+        const cachedValue = new CachedValue(generator, { defer: scheduler.defer });
+
+        cachedValue.get();
+
+        scheduler.run();
+
+        cachedValue.invalidate();
+
+        const promise = cachedValue.get();
+
+        // when
+        cachedValue.dispose('disposed');
+
+        generator.resolve(0, 'outdated');
+
+        await tick();
+
+        // then
+        expect(await promise).to.eql('disposed');
+        expect(generator).to.have.been.calledOnce;
+        expect(scheduler.pending()).to.eql(0);
       });
 
 
