@@ -478,12 +478,12 @@ describe('CachedValue', function() {
         // when
         cachedValue.dispose('disposed');
 
+        // then
+        expect(await promise).to.eql('disposed');
+
         generator.resolve(0, 'outdated');
 
         await tick();
-
-        // then
-        expect(await promise).to.eql('disposed');
         expect(generator).to.have.been.calledOnce;
         expect(scheduler.pending()).to.eql(0);
       });
